@@ -122,7 +122,16 @@ GeomTextZ <- ggproto(
     #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     # text grob
     #~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    text3d_rgl_calls <- lapply(seq(nrow(data)), function(i) {
+    # devoutrgl renders text at three times the device resolution. A font
+    # smaller than one pixel at that resolution can produce an empty image.
+    dpi <- if (grDevices::dev.cur() == 1L) 72 else {
+      grDevices::dev.size("px")[1] / grDevices::dev.size("in")[1]
+    }
+    visible <- is.na(data$size) | data$size * 3 * dpi >= 25.4
+    data <- data[visible, , drop = FALSE]
+    lab <- lab[visible]
+
+    text3d_rgl_calls <- lapply(seq_len(nrow(data)), function(i) {
       cryogenic::capture_call(
         rgl_text_helper(
           str         = lab[i],
@@ -139,12 +148,19 @@ GeomTextZ <- ggproto(
       )
     })
 
-    text3d_grob <- snowcrash::encode_robj_to_rasterGrob(text3d_rgl_calls)
+    # The renderer reads one font size per raster. Keep adjacent labels of
+    # the same size together so raster calls retain the original draw order.
+    size_runs <- rle(data$size)
+    label_runs <- rep(seq_along(size_runs$lengths), size_runs$lengths)
+    labels_by_run <- split(seq_len(nrow(data)), label_runs)
+    text3d_grobs <- lapply(labels_by_run, function(rows) {
+      snowcrash::encode_robj_to_rasterGrob(
+        text3d_rgl_calls[rows],
+        gp = grid::gpar(fontsize = data$size[rows[1]] * ggplot2::.pt)
+      )
+    })
 
-    grid::grobTree(
-      grob2d,
-      text3d_grob
-    )
+    do.call(grid::grobTree, c(list(grob2d), unname(text3d_grobs)))
   },
 
   draw_key = draw_key_text
