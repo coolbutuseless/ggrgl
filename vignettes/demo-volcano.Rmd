@@ -24,10 +24,7 @@ library(devout)
 library(devoutrgl)
 library(ggrgl)
 library(ggplot2)
-library(dplyr)
 library(purrr)
-library(tibble)
-library(tidyr)
 library(viridis)
 ```
 
@@ -87,18 +84,13 @@ Using `geom_tile_z` to render `volcano` data
 ------------------------------------------------------------------------------
 
 ```{r warning=FALSE}
-p <- volcano %>%
-  
-  # Data wrangling
-  as_tibble() %>%
-  rowid_to_column(var="X") %>%
-  gather(key="Y", value="Z", -1) %>%
-  
-  # Change Y to numeric
-  mutate(Y=as.numeric(gsub("V","",Y))) %>%
-  
-  # Viz
-  ggplot(aes(X, Y, fill= Z, colour = Z, z = Z)) + 
+volcano_grid <- expand.grid(
+  X = seq_len(nrow(volcano)),
+  Y = seq_len(ncol(volcano))
+)
+volcano_grid$Z <- as.vector(volcano)
+
+p <- ggplot(volcano_grid, aes(X, Y, fill = Z, colour = Z, z = Z)) +
   geom_tile_z(extrude = TRUE) +
   theme_ggrgl() + 
   theme(legend.position="none") + 
@@ -136,12 +128,15 @@ p
 dev.off()
 ```
 
+Using a surface fit for the tile heights
+------------------------------------------------------------------------------
 
+A surface fit such as `MBA::mba.surf()` returns coordinates and heights in `spline$xyz`. Use its numeric `x` and `y` coordinates for the plot. Rows of the height matrix correspond to `x` and columns correspond to `y`. The first coordinate varies fastest in `expand.grid()`, matching the order in which `as.vector()` reads the matrix.
 
+```{r eval = FALSE}
+xyz <- spline$xyz
+surface_grid <- expand.grid(X = xyz$x, Y = xyz$y)
+surface_grid$Z <- as.vector(xyz$z)
+```
 
-
-
-
-
-
-
+Use `surface_grid` as the data in the volcano plot above. Missing heights can remain `NA` and produce gaps. The plotted `X` and `Y` coordinates must be finite.
